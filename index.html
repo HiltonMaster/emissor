@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sincronizador P2P Limpo</title>
+  
+  <!-- Favicon localizado dentro de images/ (altere para favicon.png se necessário) -->
+  <link rel="icon" type="image/png" href="images/favicon.png">
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS CDN -->
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4">
+
+  <!-- Contêiner Principal -->
+  <div class="w-full max-w-md bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+    
+    <!-- Imagem de topo ajustada exatamente às dimensões do contêiner -->
+    <img src="images/topo.jpg" alt="Topo" class="w-full h-auto block object-cover">
+
+    <div class="p-8">
+      <!-- Painel de Conexão Minimalista -->
+      <div class="mb-8 pb-6 border-b border-gray-100">
+        <div class="flex items-center justify-between mb-4">
+          <span class="text-xs font-medium uppercase tracking-wider text-gray-400">Status</span>
+          <div id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/60">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+            <span>Aguardando conexão...</span>
+          </div>
+        </div>
+
+        <!-- ID Próprio -->
+        <div>
+          <label class="block text-xs font-medium text-gray-500 mb-1">Seu ID de Conexão:</label>
+          <div class="flex gap-2">
+            <input type="text" id="myId" readonly class="flex-1 bg-gray-50 border border-gray-200 rounded-lg text-xs px-3 py-2 font-mono text-gray-600 focus:outline-none" placeholder="Gerando ID...">
+            <button onclick="copiarLink()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs px-3 py-2 rounded-lg font-medium transition-colors">
+              Copiar Link
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Campos de Texto e o Botão Centralizado -->
+      <div class="space-y-4">
+        <div>
+          <label for="campo1" class="block text-xs font-medium text-gray-600 mb-1">E-mail</label>
+          <input 
+            type="text" 
+            id="campo1" 
+            placeholder="Digite o e-mail" 
+            class="w-full h-11 px-3.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm"
+          >
+        </div>
+
+        <div>
+          <label for="campo2" class="block text-xs font-medium text-gray-600 mb-1">Senha</label>
+          <input 
+            type="text" 
+            id="campo2" 
+            placeholder="Digite a senha" 
+            class="w-full h-11 px-3.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm"
+          >
+        </div>
+
+        <!-- Botão Centralizado no lugar do terceiro campo -->
+        <div class="pt-2 flex justify-center">
+          <button 
+            type="button" 
+            id="botaoAcao" 
+            onclick="cliqueBotao()" 
+            class="w-full h-11 bg-gray-900 hover:bg-black text-white text-sm font-medium rounded-lg transition-all shadow-sm flex items-center justify-center"
+          >
+            Conectar
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let peer = null;
+    let conn = null;
+
+    const campo1 = document.getElementById('campo1');
+    const campo2 = document.getElementById('campo2');
+    const myIdInput = document.getElementById('myId');
+    const statusBadge = document.getElementById('statusBadge');
+
+    function iniciarPeer() {
+      const customId = Math.random().toString(36).substring(2, 8).toUpperCase();
+      peer = new Peer(customId);
+
+      peer.on('open', (id) => {
+        myIdInput.value = id;
+        
+        const urlParams = new URLSearchParams(window.location.search);
+        const remotePeerId = urlParams.get('peer');
+        if (remotePeerId) {
+          conectarAoID(remotePeerId);
+        }
+      });
+
+      peer.on('connection', (c) => {
+        conn = c;
+        configurarConexao();
+      });
+
+      peer.on('error', (err) => {
+        console.error("Erro PeerJS:", err);
+        atualizarStatus('desconectado', 'Erro na conexão');
+      });
+    }
+
+    function conectarAoID(id) {
+      atualizarStatus('aguardando', 'Conectando...');
+      conn = peer.connect(id);
+      configurarConexao();
+    }
+
+    function configurarConexao() {
+      conn.on('open', () => {
+        atualizarStatus('conectado', 'Conectado P2P');
+        enviarDados();
+      });
+
+      conn.on('data', (data) => {
+        if (data.c1 !== undefined && campo1.value !== data.c1) campo1.value = data.c1;
+        if (data.c2 !== undefined && campo2.value !== data.c2) campo2.value = data.c2;
+      });
+
+      conn.on('close', () => {
+        atualizarStatus('desconectado', 'Desconectado');
+      });
+    }
+
+    function enviarDados() {
+      if (conn && conn.open) {
+        conn.send({
+          c1: campo1.value,
+          c2: campo2.value
+        });
+      }
+    }
+
+    campo1.addEventListener('input', enviarDados);
+    campo2.addEventListener('input', enviarDados);
+
+    // Função de clique do botão centralizado (personalize depois)
+    function cliqueBotao() {
+      console.log("Botão clicado!");
+    }
+
+    function atualizarStatus(tipo, texto) {
+      if (tipo === 'conectado') {
+        statusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/60";
+        statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>${texto}</span>`;
+      } else if (tipo === 'desconectado') {
+        statusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200/60";
+        statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>${texto}</span>`;
+      } else {
+        statusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/60";
+        statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span><span>${texto}</span>`;
+      }
+    }
+
+    function copiarLink() {
+      const id = myIdInput.value;
+      if (!id) return;
+      navigator.clipboard.writeText(id).then(() => {
+        alert('Código copiado!');
+      });
+    }
+
+    iniciarPeer();
+  </script>
+</body>
+</html>
